@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dashboard Material POP - Geolocalización</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+:root{--bg:#f4f6f9;--text:#0f172a;--muted:#64748b;--blue:#2563eb;--green:#16a34a;--orange:#ea580c;--red:#dc2626}
+*{box-sizing:border-box} body{font-family:Arial;margin:0;background:var(--bg);color:var(--text)}
+.page{max-width:1500px;margin:auto;padding:20px} h1{text-align:center;margin:4px 0 6px}.nota{text-align:center;color:var(--muted);font-size:12px}
+.card{background:#fff;padding:18px;border-radius:15px;box-shadow:0 3px 10px #00000012;border:1px solid #e5eaf1}
+.status{margin:15px auto;padding:10px;border-radius:10px;background:#eff6ff;border:1px solid #bfdbfe;text-align:center;font-size:12px}
+.status.ok{background:#ecfdf5;border-color:#bbf7d0;color:#166534}.status.error{background:#fff1f2;border-color:#fecdd3;color:#9f1239}
+.filtros{display:flex;gap:12px;align-items:end;justify-content:center;flex-wrap:wrap;margin-bottom:18px}
+.control{display:flex;flex-direction:column;gap:5px;min-width:160px}.control label{font-size:11px;font-weight:bold;color:var(--muted);text-transform:uppercase}
+select,input{padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#fff}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(195px,1fr));gap:13px;margin-bottom:18px}
+.kpi{padding:17px;border-radius:15px;border:1px solid;min-height:120px}.kpi b{display:block;font-size:28px;margin:8px 0}.kpi span{font-size:11px;color:var(--muted);font-weight:bold;text-transform:uppercase}.kpi small{font-size:12px;color:#475569}
+.blue{background:#eff6ff;border-color:#bfdbfe}.green{background:#ecfdf5;border-color:#bbf7d0}.orange{background:#fff7ed;border-color:#fed7aa}.red{background:#fff1f2;border-color:#fecdd3}.purple{background:#f5f3ff;border-color:#ddd6fe}.slate{background:#f8fafc;border-color:#cbd5e1}
+.progress-bg{height:8px;background:#dbe4ef;border-radius:999px;margin-top:10px;overflow:hidden}.progress{height:100%;background:var(--orange)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-bottom:18px}
+h3{margin:0 0 10px;font-size:16px}.table-wrap{overflow:auto;max-height:470px;border:1px solid #e5e7eb;border-radius:10px}
+table{width:100%;border-collapse:collapse;font-size:12px;background:#fff}th,td{padding:7px;text-align:center;border-bottom:1px solid #e5e7eb;white-space:nowrap}
+th{background:#334155;color:#fff;position:sticky;top:0}.low{background:#fee2e2}.mid{background:#fef3c7}.high{background:#dcfce7}
+.badge{padding:4px 7px;border-radius:999px;font-size:10px;font-weight:bold}.valid{background:#dcfce7;color:#166534}.out{background:#fee2e2;color:#991b1b}.missing{background:#fef3c7;color:#92400e}
+.segment{margin:11px 0}.segment-head{display:flex;justify-content:space-between;font-size:12px;font-weight:bold}.bar-bg{height:9px;background:#e8eef5;border-radius:999px;overflow:hidden;margin-top:5px}.bar{height:100%;background:var(--green)}
+.route-cards{display:grid;grid-template-columns:1fr 1fr;gap:13px}.route-card{border-radius:14px;padding:15px;border:1px solid}.best{background:#ecfdf5;border-color:#bbf7d0}.worst{background:#fff1f2;border-color:#fecdd3}
+.route-card strong{font-size:24px}.route-card p{font-size:12px;line-height:1.5;color:#475569;margin:7px 0 0}
+canvas{max-height:310px;margin-top:10px}.small{font-size:11px;color:var(--muted)}
+@media(max-width:850px){.grid2,.route-cards{grid-template-columns:1fr}.page{padding:10px}}
+</style>
+</head>
+<body>
+<div class="page">
+<h1>Dashboard Ejecutivo Material POP</h1>
+<p class="nota">Todos los KPI se calculan desde AVANCE MATERIAL POP. Una encuesta se considera realizada únicamente cuando CUMPLIMIENTO POP = CUMPLIDO.</p>
+<div id="estado" class="status">Intentando cargar automáticamente <b>Data_FinalPOP_Sara.xlsx</b>.</div>
+
+<div class="card filtros">
+ <div class="control" style="min-width:250px"><label>Excel</label><input type="file" id="archivo" accept=".xlsx,.xls"></div>
+ <div class="control"><label>Regional</label><select id="ofi"><option value="Todos">Todas</option></select></div>
+ <div class="control"><label>Ruta</label><select id="ruta"><option value="Todos">Todas</option></select></div>
+ <div class="control"><label>Día visita</label><select id="dia"><option value="Todos">Todos</option><option>LUNES</option><option>MARTES</option><option>MIERCOLES</option><option>JUEVES</option><option>VIERNES</option><option>SABADO</option><option>DOMINGO</option></select></div>
+ <div class="control"><label>Radio válido (m)</label><input type="number" id="radio" value="50" min="1" max="1000"></div>
+ <div class="control"><label>Umbral crítico <span id="umbralTxt">70%</span></label><input type="range" id="umbral" min="40" max="90" value="70" step="5"></div>
+</div>
+
+<div class="kpis">
+ <div class="kpi blue"><span>Total clientes</span><b id="kTotal">0</b><small id="dTotal">Base del filtro</small></div>
+ <div class="kpi green"><span>Encuestas realizadas</span><b id="kEnt">0</b><small id="dEnt">CUMPLIMIENTO POP = CUMPLIDO</small></div>
+ <div class="kpi orange"><span>% cumplimiento POP</span><b id="kPct">0%</b><small id="dPct">Encuestas cumplidas sobre la base</small><div class="progress-bg"><div id="pctBar" class="progress"></div></div></div>
+ <div class="kpi purple"><span id="lValid">Visitas válidas (&lt;50 m)</span><b id="kValid">0</b><small id="dValid">Calculado con coordenadas de AVANCE MATERIAL POP</small></div>
+ <div class="kpi red"><span id="lFuera">Fuera del radio (≥50 m)</span><b id="kFuera">0</b><small id="dFuera">Registros fuera del radio permitido</small></div>
+ <div class="kpi slate"><span>Distancia mediana</span><b id="kDist">—</b><small id="dDist">Cliente frente a encuesta</small></div>
+</div>
+
+<div class="card" style="margin-bottom:18px"><h3>Cumplimiento POP por ruta</h3><div id="routeCards" class="route-cards"></div></div>
+<div class="grid2">
+ <div class="card"><h3>Regional</h3><div class="table-wrap"><table id="tOfi"></table></div><canvas id="cOfi"></canvas></div>
+ <div class="card"><h3>Rutas</h3><div class="table-wrap"><table id="tRuta"></table></div><canvas id="cRuta"></canvas></div>
+</div>
+<div class="card" style="margin-bottom:18px"><h3>Rutas críticas</h3><div class="table-wrap"><table id="tCrit"></table></div></div>
+<div class="grid2">
+ <div class="card"><h3>Tipo de cliente</h3><div id="segmentos"></div></div>
+ <div class="card"><h3>Detalle geográfico</h3>
+  <div class="control" style="margin-bottom:10px"><label>Mostrar</label><select id="geoFiltro"><option value="PROBLEMAS">Fuera de radio y sin coordenadas</option><option value="TODOS">Todas las encuestas</option><option value="VALIDA">Solo válidas</option><option value="FUERA">Solo fuera de radio</option><option value="SIN_COORDENADAS">Solo sin coordenadas</option></select></div>
+  <div id="geoConteo" class="small"></div><div class="table-wrap"><table id="tGeo"></table></div>
+ </div>
+</div>
+</div>
+<script>
+const DEFAULT_FILE='Data_FinalPOP_Sara.xlsx';
+let clientes=[],chartOfi=null,chartRuta=null;
+const $=id=>document.getElementById(id),norm=v=>String(v??'').trim();
+const upper=v=>norm(v).toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+const esc=v=>norm(v).replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
+const pct=(a,b)=>b?Number((a/b*100).toFixed(1)):0,cls=p=>p<40?'low':p<70?'mid':'high';
+function num(v){if(v===null||v===undefined||norm(v)==='')return null;const n=Number(String(v).replace(',','.'));return Number.isFinite(n)?n:null}
+function code(v){let s=norm(v).replace(/\.0+$/,'').replace(/\D/g,'');if(!s)return'';s=s.replace(/^0+/,'');return s||'0'}
+function day(v){const s=upper(v).replaceAll('.','');for(const d of ['LUNES','MARTES','MIERCOLES','JUEVES','VIERNES','SABADO','DOMINGO'])if(s.includes(d.slice(0,3)))return d;return s}
+function dateVal(v){if(v instanceof Date&&!isNaN(v))return v;if(typeof v==='number'){const p=XLSX.SSF.parse_date_code(v);return p?new Date(p.y,p.m-1,p.d,p.H,p.M,Math.floor(p.S)):null}const s=norm(v);if(!s)return null;const d=new Date(s.replace(' ','T'));return isNaN(d)?null:d}
+function coordOK(a,b){return Number.isFinite(a)&&Number.isFinite(b)&&a>=-90&&a<=90&&b>=-180&&b<=180&&!(a===0&&b===0)}
+function distance(a,b,c,d){const R=6371000,p1=a*Math.PI/180,p2=c*Math.PI/180,dp=(c-a)*Math.PI/180,dl=(d-b)*Math.PI/180,x=Math.sin(dp/2)**2+Math.cos(p1)*Math.cos(p2)*Math.sin(dl/2)**2;return 2*R*Math.asin(Math.sqrt(x))}
+function median(a){if(!a.length)return null;const x=[...a].sort((m,n)=>m-n),i=Math.floor(x.length/2);return x.length%2?x[i]:(x[i-1]+x[i])/2}
+function avg(a){return a.length?a.reduce((m,n)=>m+n,0)/a.length:null}
+function sheet(wb,name){const n=wb.SheetNames.find(x=>upper(x)===upper(name))||wb.SheetNames.find(x=>upper(x).includes(upper(name)));return n?XLSX.utils.sheet_to_json(wb.Sheets[n],{defval:'',raw:false}):null}
+function col(headers,opts){for(const o of opts){const x=headers.find(h=>upper(h)===upper(o));if(x)return x}for(const o of opts){const x=headers.find(h=>upper(h).includes(upper(o)));if(x)return x}return null}
+function status(msg,type=''){$('estado').className='status '+type;$('estado').innerHTML=msg}
+const radius=()=>Math.max(1,Number($('radio').value)||50);
+function isCompleted(v){return['CUMPLIDO','SI','YES','TRUE','1'].includes(upper(v))}
+function geoState(d){if(!d.delivered)return'SIN_ENCUESTA';if(d.dist===null)return'SIN_COORDENADAS';return d.dist<radius()?'VALIDA':'FUERA'}
+function prepare(wb,file){
+ const avance=sheet(wb,'AVANCE MATERIAL POP');
+ if(!avance)throw new Error('No se encontró la hoja AVANCE MATERIAL POP.');
+ const h=Object.keys(avance[0]||{});
+ const A={
+   id:col(h,['Cliente','valor']),
+   name:col(h,['Nombre 1']),
+   route:col(h,['Ruta']),
+   office:col(h,['Oficina de ventas']),
+   type:col(h,['TIPO']),
+   day:col(h,['R. Dias','R.Dias']),
+   pop:col(h,['CUMPLIMIENTO POP']),
+   lat:col(h,['LATITUD']),
+   lon:col(h,['LONGITUD']),
+   mobLat:col(h,['LATITUD MOBILVENDOR']),
+   mobLon:col(h,['LONGITUD MOBILVENDOR'])
+ };
+ if(!A.id||!A.route||!A.office||!A.pop||!A.lat||!A.lon||!A.mobLat||!A.mobLon){
+   throw new Error('En AVANCE MATERIAL POP faltan columnas obligatorias: Cliente, Ruta, Oficina de ventas, CUMPLIMIENTO POP, LATITUD, LONGITUD, LATITUD MOBILVENDOR o LONGITUD MOBILVENDOR.');
+ }
+ clientes=avance.map((r,i)=>{
+   const id=code(r[A.id]);
+   const refLat=num(r[A.lat]),refLon=num(r[A.lon]);
+   const mobLat=num(r[A.mobLat]),mobLon=num(r[A.mobLon]);
+   const hasRef=refLat!==null||refLon!==null;
+   const hasSurvey=mobLat!==null||mobLon!==null;
+   const ref=hasRef?{lat:refLat,lon:refLon}:null;
+   const survey=hasSurvey?{lat:mobLat,lon:mobLon}:null;
+   let dist=null;
+   if(coordOK(refLat,refLon)&&coordOK(mobLat,mobLon))dist=distance(refLat,refLon,mobLat,mobLon);
+   return{
+     id:id||'ROW'+i,
+     name:norm(r[A.name]),
+     route:norm(r[A.route])||'Sin ruta',
+     office:norm(r[A.office])||'Sin regional',
+     type:norm(r[A.type])||'Sin tipo',
+     day:day(r[A.day]),
+     delivered:isCompleted(r[A.pop]),
+     popStatus:norm(r[A.pop]),
+     survey,
+     ref,
+     dist
+   };
+ }).filter(x=>x.id);
+ loadFilters();render();
+ const cumplidas=clientes.filter(x=>x.delivered).length;
+ status(`Archivo cargado: <b>${esc(file)}</b> · hoja <b>AVANCE MATERIAL POP</b> · ${clientes.length.toLocaleString('es-EC')} clientes · ${cumplidas.toLocaleString('es-EC')} encuestas con CUMPLIMIENTO POP = CUMPLIDO.`,'ok');
+}
+function readBuffer(buf,file){try{prepare(XLSX.read(buf,{type:'array',cellDates:true}),file)}catch(e){console.error(e);status('<b>Error:</b> '+esc(e.message),'error')}}
+function filtered(){return clientes.filter(d=>($('ofi').value==='Todos'||d.office===$('ofi').value)&&($('ruta').value==='Todos'||d.route===$('ruta').value)&&($('dia').value==='Todos'||d.day===$('dia').value))}
+function summary(data,key){
+ const m=new Map();
+ data.forEach(d=>{const k=d[key]||'Sin dato';if(!m.has(k))m.set(k,{name:k,total:0,del:0,surveys:0,comp:0,valid:0,out:0,missing:0});const x=m.get(k);x.total++;if(d.delivered){x.del++;x.surveys++;const s=geoState(d);if(s==='VALIDA'){x.valid++;x.comp++}else if(s==='FUERA'){x.out++;x.comp++}else if(s==='SIN_COORDENADAS')x.missing++}});
+ return[...m.values()].map(x=>({...x,pending:x.total-x.del,advance:pct(x.del,x.total),geoPct:pct(x.valid,x.comp)}));
+}
+function loadFilters(){
+ const o=$('ofi'),rr=$('ruta'),po=o.value,pr=rr.value,ofs=[...new Set(clientes.map(x=>x.office))].sort();
+ o.innerHTML='<option value="Todos">Todas</option>'+ofs.map(x=>`<option>${esc(x)}</option>`).join('');if(ofs.includes(po))o.value=po;
+ const rs=[...new Set(clientes.filter(x=>o.value==='Todos'||x.office===o.value).map(x=>x.route))].sort();
+ rr.innerHTML='<option value="Todos">Todas</option>'+rs.map(x=>`<option>${esc(x)}</option>`).join('');if(rs.includes(pr))rr.value=pr;
+}
+function renderKpi(data){
+ const r=radius(),total=data.length,del=data.filter(x=>x.delivered).length,sur=data.filter(x=>x.delivered),comp=sur.filter(x=>x.dist!==null),valid=comp.filter(x=>x.dist<r),out=comp.filter(x=>x.dist>=r),miss=sur.filter(x=>x.dist===null),ds=comp.map(x=>x.dist),med=median(ds),av=avg(ds),adv=pct(del,total);
+ $('kTotal').textContent=total.toLocaleString('es-EC');$('dTotal').textContent=`${(total-del).toLocaleString('es-EC')} pendientes`;
+ $('kEnt').textContent=del.toLocaleString('es-EC');$('dEnt').textContent=`${del.toLocaleString('es-EC')} cumplidas de ${total.toLocaleString('es-EC')}`;
+ $('kPct').textContent=adv+'%';$('dPct').textContent=`Pendiente ${(100-adv).toFixed(1)}%`;$('pctBar').style.width=Math.min(100,adv)+'%';
+ $('lValid').innerHTML=`Visitas válidas (&lt; ${r} m)`;$('kValid').textContent=valid.length.toLocaleString('es-EC');$('dValid').textContent=`${pct(valid.length,comp.length)}% de ${comp.length} comparables`;
+ $('lFuera').textContent=`Fuera del radio (≥ ${r} m)`;$('kFuera').textContent=out.length.toLocaleString('es-EC');$('dFuera').textContent=`${miss.length} adicionales sin coordenadas`;
+ $('kDist').textContent=med===null?'—':med.toFixed(1)+' m';$('dDist').textContent=av===null?'Sin datos comparables':`Promedio ${av.toFixed(1)} m · ${sur.length} encuestas`;
+}
+function table(id,data){
+ const r=radius();let h=`<tr><th>Nombre</th><th>Base</th><th>Cumplidas</th><th>Pendientes</th><th>% cumplimiento</th><th>Encuestas cumplidas</th><th>Válidas &lt;${r}m</th><th>Fuera</th><th>Sin coord.</th><th>% geo</th></tr>`;
+ if(!data.length)h+='<tr><td colspan="10">Sin datos</td></tr>';
+ data.forEach(x=>h+=`<tr class="${cls(x.advance)}"><td><b>${esc(x.name)}</b></td><td>${x.total}</td><td>${x.del}</td><td>${x.pending}</td><td>${x.advance}%</td><td>${x.surveys}</td><td>${x.valid}</td><td>${x.out}</td><td>${x.missing}</td><td>${x.comp?x.geoPct+'%':'—'}</td></tr>`);
+ $(id).innerHTML=h;
+}
+function chart(id,data,old){
+ if(old)old.destroy();
+ return new Chart($(id),{type:'bar',data:{labels:data.map(x=>x.name),datasets:[{label:'% cumplimiento POP',data:data.map(x=>x.advance),backgroundColor:'#2563eb'},{label:'% validez geo',data:data.map(x=>x.geoPct),backgroundColor:'#16a34a'}]},options:{responsive:true,maintainAspectRatio:false,scales:{y:{beginAtZero:true,max:100,ticks:{callback:v=>v+'%'}}},plugins:{legend:{position:'bottom'}}}});
+}
+function routeCards(data){
+ if(!data.length){$('routeCards').innerHTML='Sin datos';return}
+ const best=[...data].sort((a,b)=>b.advance-a.advance)[0],worst=[...data].sort((a,b)=>a.advance-b.advance)[0];
+ const c=(x,t)=>`<div class="route-card ${t}"><small>${t==='best'?'MEJOR RUTA':'RUTA CRÍTICA'}</small><br><strong>${esc(x.name)} · ${x.advance}%</strong><p>${x.del}/${x.total} encuestas cumplidas<br>Geo: ${x.valid} válidas, ${x.out} fuera y ${x.missing} sin coordenadas<br>Validez geo: ${x.comp?x.geoPct+'%':'sin datos'}</p></div>`;
+ $('routeCards').innerHTML=c(best,'best')+c(worst,'worst');
+}
+function critical(data){
+ const u=Number($('umbral').value);$('umbralTxt').textContent=u+'%';
+ const a=data.filter(x=>x.advance<u).sort((x,y)=>x.advance-y.advance);
+ let h='<tr><th>Ruta</th><th>Base</th><th>Cumplidas</th><th>Pendientes</th><th>% cumplimiento</th><th>Válidas geo</th><th>Fuera</th><th>Sin coord.</th></tr>';
+ if(!a.length)h+='<tr><td colspan="8">No hay rutas críticas.</td></tr>';
+ a.forEach(x=>h+=`<tr class="${cls(x.advance)}"><td><b>${esc(x.name)}</b></td><td>${x.total}</td><td>${x.del}</td><td>${x.pending}</td><td>${x.advance}%</td><td>${x.valid}</td><td>${x.out}</td><td>${x.missing}</td></tr>`);
+ $('tCrit').innerHTML=h;
+}
+function segments(data){
+ const a=summary(data,'type');
+ $('segmentos').innerHTML=a.map(x=>`<div class="segment"><div class="segment-head"><span>${esc(x.name).toUpperCase()} · pendiente ${x.pending}</span><span>${x.advance}% · ${x.del}/${x.total} · Geo ${x.valid}/${x.comp}</span></div><div class="bar-bg"><div class="bar" style="width:${Math.min(100,x.advance)}%"></div></div></div>`).join('')||'Sin datos';
+}
+function badge(s,r){return s==='VALIDA'?`<span class="badge valid">VÁLIDA &lt;${r}m</span>`:s==='FUERA'?`<span class="badge out">FUERA ≥${r}m</span>`:`<span class="badge missing">SIN COORDENADAS</span>`}
+function geoDetail(data){
+ const r=radius(),f=$('geoFiltro').value;
+ let a=data.filter(x=>x.delivered).map(x=>({...x,state:geoState(x)}));
+ if(f==='PROBLEMAS')a=a.filter(x=>x.state==='FUERA'||x.state==='SIN_COORDENADAS');else if(f!=='TODOS')a=a.filter(x=>x.state===f);
+ a.sort((x,y)=>(y.dist??-1)-(x.dist??-1));$('geoConteo').textContent=`Mostrando ${Math.min(a.length,500)} de ${a.length}`;
+ let h='<tr><th>Cliente</th><th>Nombre</th><th>Ruta</th><th>Regional</th><th>Día visita</th><th>Lat. cliente</th><th>Long. cliente</th><th>Lat. encuesta</th><th>Long. encuesta</th><th>Distancia</th><th>Estado</th></tr>';
+ if(!a.length)h+='<tr><td colspan="11">Sin registros</td></tr>';
+ a.slice(0,500).forEach(x=>h+=`<tr><td>${esc(x.id)}</td><td>${esc(x.name)}</td><td>${esc(x.route)}</td><td>${esc(x.office)}</td><td>${esc(x.day)}</td><td>${x.ref?.lat??'—'}</td><td>${x.ref?.lon??'—'}</td><td>${x.survey?.lat??'—'}</td><td>${x.survey?.lon??'—'}</td><td>${x.dist===null?'—':x.dist.toFixed(1)+' m'}</td><td>${badge(x.state,r)}</td></tr>`);
+ $('tGeo').innerHTML=h;
+}
+function render(){
+ if(!clientes.length)return;
+ const d=filtered(),o=summary(d,'office').sort((a,b)=>a.name.localeCompare(b.name)),r=summary(d,'route').sort((a,b)=>b.advance-a.advance);
+ renderKpi(d);table('tOfi',o);table('tRuta',r);routeCards(r);critical(r);segments(d);geoDetail(d);
+ chartOfi=chart('cOfi',o,chartOfi);chartRuta=chart('cRuta',r,chartRuta);
+}
+$('archivo').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=x=>readBuffer(x.target.result,f.name);rd.readAsArrayBuffer(f)});
+$('ofi').addEventListener('change',()=>{loadFilters();render()});
+$('ruta').addEventListener('change',render);$('dia').addEventListener('change',render);$('radio').addEventListener('input',render);$('umbral').addEventListener('input',render);$('geoFiltro').addEventListener('change',render);
+(async()=>{try{const r=await fetch(DEFAULT_FILE,{cache:'no-store'});if(!r.ok)throw 0;readBuffer(await r.arrayBuffer(),DEFAULT_FILE)}catch(e){status(`No se encontró el Excel automáticamente. Selecciónalo arriba. En Vercel, coloca <b>${DEFAULT_FILE}</b> en la misma carpeta que este HTML.`)}})();
+</script>
+</body>
+</html>
